@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="th">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+  <meta http-equiv="Pragma" content="no-cache" />
+  <meta http-equiv="Expires" content="0" />
+  <title>TBR Logistics – Supabase/JWT/OR-Tools</title>
+  <link rel="icon"
+    href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🚚</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="stylesheet" href="assets/style.css?v=20250121" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+  <script type="text/javascript" src="https://api.longdo.com/map3/?key=be18ff5b483db0626748b0c4d17ee5a9"></script>
+
+</head>
+
+<body class="bg-slate-50 text-slate-900">
+  <header>
+    <div class="container mx-auto px-4 h-16 flex items-center justify-between">
+      <div class="flex items-center gap-3">
+        <div
+          class="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white font-bold text-xl shadow-lg shadow-emerald-500/30">
+          T
+        </div>
+        <div>
+          <div class="font-bold text-lg tracking-tight text-slate-800">TBR Logistics</div>
+          <div class="text-[10px] font-medium text-emerald-600 uppercase tracking-wider">Intelligent Transport System
+          </div>
+        </div>
+      </div>
+
+      <nav class="hidden md:flex items-center gap-1 bg-slate-100/50 p-1 rounded-lg border border-slate-200/50">
+        <button class="nav-item active" onclick="openTab('master')">
+          <span class="mr-1.5">📋</span>ข้อมูลหลัก
+        </button>
+        <button class="nav-item" onclick="openTab('products')">
+          <span class="mr-1.5">📦</span>สินค้า
+        </button>
+        <button class="nav-item" onclick="openTab('plan')">
+          <span class="mr-1.5">🚚</span>วางแผน
+        </button>
+        <button class="nav-item" onclick="openTab('upload')">
+          <span class="mr-1.5">☁️</span>นำเข้าแผน
+        </button>
+        <button class="nav-item" onclick="openTab('result')">
+          <span class="mr-1.5">🗺️</span>ผลลัพธ์
+        </button>
+        <button class="nav-item" onclick="openTab('route-detail')">
+          <span class="mr-1.5">🛣️</span>วิเคราะห์
+        </button>
+        <button class="nav-item" onclick="openTab('report')">
+          <span class="mr-1.5">📊</span>รายงาน
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container mx-auto px-4 py-8 space-y-6">
+    <section id="tab-master" class="tab active">
+      <div class="grid md:grid-cols-2 gap-6">
+        <div class="card">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-bold">ลูกค้า</h2>
+            <div class="flex gap-2">
+              <button class="btn" onclick="seedCustomers()">ใส่ตัวอย่าง</button>
+              <button class="btn primary" onclick="saveCustomer()">บันทึกลูกค้า</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <input id="cust_code" class="input" placeholder="รหัส" />
+            <input id="cust_name" class="input" placeholder="ชื่อ" />
+            <input id="cust_contact" class="input" placeholder="ติดต่อ" />
+            <input id="cust_type" class="input" placeholder="ประเภท" />
+            <input id="cust_hours" class="input" placeholder="เวลาทำการ" />
+            <input id="cust_note" class="input" placeholder="ข้อจำกัด" />
+            <input id="cust_addr" class="input col-span-2" placeholder="ที่อยู่" />
+            <input id="cust_lat" class="input" placeholder="ละติจูด" />
+            <input id="cust_lng" class="input" placeholder="ลองจิจูด" />
+          </div>
+          <div class="mt-3"><input id="cust_search" class="input" placeholder="ค้นหา" oninput="loadCustomers()" /></div>
+          <div class="mt-3 table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>Code</th>
+                  <th>ชื่อ</th>
+                  <th>ประเภท</th>
+                  <th>GPS</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="customers_tbody"></tbody>
+            </table>
+          </div>
+          <div class="mt-4 p-3 bg-amber-50 border border-amber-200 rounded-lg">
+            <div class="flex items-center justify-between mb-2">
+              <div>
+                <div class="font-semibold text-sm text-amber-800">📚 Paper Master ลูกค้า</div>
+                <div class="text-xs text-amber-700">Code / ชื่อ / ประเภท / GPS</div>
+              </div>
+              <div class="flex gap-2">
+                <button class="btn text-xs" onclick="seedPaperMasters()">เพิ่มทั้งหมด</button>
+              </div>
+            </div>
+            <div class="table-wrap">
+              <table class="table text-xs">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>ชื่อ</th>
+                    <th>ประเภท</th>
+                    <th>GPS</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="paper_master_tbody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-lg font-bold">รถขนส่ง</h2>
+            <div class="flex gap-2">
+              <button class="btn" onclick="seedVehicles()">ใส่ตัวอย่าง</button>
+              <button class="btn primary" onclick="saveVehicle()">บันทึกรถ</button>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <input id="veh_plate" class="input" placeholder="ทะเบียน" />
+            <input id="veh_type" class="input" placeholder="ประเภท" />
+            <input id="veh_cap_w" class="input" placeholder="ตัน" />
+            <input id="veh_cap_v" class="input" placeholder="ลบ.ม." />
+            <input id="veh_owner" class="input" placeholder="เจ้าของ" />
+            <input id="veh_cost" class="input" placeholder="บาท/กม." />
+            <select id="veh_status" class="input">
+              <option value="ready">พร้อม</option>
+              <option value="maintenance">ซ่อม</option>
+              <option value="busy">งานอยู่</option>
+            </select>
+          </div>
+          <div class="mt-3"><input id="veh_search" class="input" placeholder="ค้นหา" oninput="loadVehicles()" /></div>
+          <div class="mt-3 table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>ทะเบียน</th>
+                  <th>ประเภท</th>
+                  <th>ตัน/ลบ.ม.</th>
+                  <th>เจ้าของ</th>
+                  <th>ต้นทุน</th>
+                  <th>สถานะ</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="vehicles_tbody"></tbody>
+            </table>
+          </div>
+        </div>
+    </section>
+
+    <section id="tab-upload" class="tab">
+      <div class="card">
+        <h2 class="text-xl font-bold mb-4 text-green-700">☁️ นำเข้าและวิเคราะห์แผนขนส่ง</h2>
+        <p class="text-sm text-gray-600 mb-4">อัพโหลดไฟล์ข้อมูลการขนส่ง ระบบจะวิเคราะห์เส้นทางที่ดีที่สุดอัตโนมัติ</p>
+
+        <!-- กรองผลลัพธ์ (แสดงหลังจากวิเคราะห์แล้ว) -->
+        <div id="upload_filter_section" class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200" style="display:none">
+          <h3 class="text-sm font-bold mb-3 text-blue-800">🔍 กรองผลลัพธ์</h3>
+          <div class="grid md:grid-cols-4 gap-4">
+            <div>
+              <label class="text-xs text-gray-600 mb-1 block">เลือก Origin (ลาน)</label>
+              <select id="upload_origin_select" class="input" onchange="filterUploadResults()">
+                <option value="nationwide">🇹🇭 ทั้งประเทศ</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 mb-1 block">เลือกเดือน</label>
+              <select id="upload_month_filter" class="input" onchange="filterUploadResults()">
+                <option value="all">ทั้งหมด</option>
+                <option value="1">มกราคม (Jan)</option>
+                <option value="2">กุมภาพันธ์ (Feb)</option>
+                <option value="3">มีนาคม (Mar)</option>
+                <option value="4">เมษายน (Apr)</option>
+                <option value="5">พฤษภาคม (May)</option>
+                <option value="6">มิถุนายน (Jun)</option>
+                <option value="7">กรกฎาคม (Jul)</option>
+                <option value="8">สิงหาคม (Aug)</option>
+                <option value="9">กันยายน (Sep)</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 mb-1 block">เลือกปี</label>
+              <select id="upload_year_filter" class="input" onchange="filterUploadResults()">
+                <option value="all">ทั้งหมด</option>
+                <option value="2025">2025</option>
+                <option value="2024">2024</option>
+                <option value="2026">2026</option>
+              </select>
+            </div>
+            <div>
+              <label class="text-xs text-gray-600 mb-1 block">ชื่อแผน</label>
+              <input id="upload_plan_name" class="input" placeholder="แผนขนส่งกระดาษ" />
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-4 p-3 bg-green-50 rounded-lg border border-green-200">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+              <button class="btn primary" onclick="document.getElementById('file_upload').click()">
+                📁 เลือกไฟล์ข้อมูล
+              </button>
+              <input type="file" id="file_upload" accept=".xlsx,.xls,.csv" style="display:none"
+                onchange="handleFileUpload(event)" />
+              <span class="text-xs text-green-700">รองรับ CSV, XLSX, XLS (เช่น ยอดขายกระดาษภายใน.csv)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="upload_analysis_mode" class="input text-xs" style="width: 150px">
+                <option value="greedy">⚡ Greedy (เร็ว)</option>
+                <option value="auto">Auto (แนะนำ)</option>
+                <option value="heuristic">VRPTW-Heuristic</option>
+                <option value="ortools">OR-Tools (แม่น)</option>
+              </select>
+              <button id="btn_analyze_upload" class="btn primary" onclick="analyzeUploadedPlan()" style="display:none">
+                🚀 วิเคราะห์เส้นทาง
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Loading Indicator -->
+        <div id="upload_loading" class="mb-3 p-4 bg-blue-50 border-2 border-blue-300 rounded-lg" style="display:none">
+          <div class="flex items-center gap-3">
+            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-700"></div>
+            <div class="flex-1">
+              <div class="font-bold text-blue-800">กำลังวิเคราะห์เส้นทาง...</div>
+              <div id="upload_loading_text" class="text-xs text-blue-600">กรุณารอสักครู่</div>
+            </div>
+          </div>
+        </div>
+        
+        <!-- Progress Bar Container (จะถูกสร้างอัตโนมัติ) -->
+        <div id="upload_progress_container" style="display:none"></div>
+
+        <div id="upload_status" class="mb-3 text-xs text-gray-500">ยังไม่ได้เลือกไฟล์</div>
+      </div>
+
+      <!-- Data Table -->
+      <div id="upload_data_section" class="card mt-6" style="display:none">
+        <h3 class="text-sm font-bold mb-3">� ข้อมูลที่อัพโหลด</h3>
+        <div id="upload_summary" class="mb-4"></div>
+        <div class="table-wrap" style="max-height: 400px">
+          <table class="table text-xs">
+            <thead>
+              <tr>
+                <th>ลูกค้า</th>
+                <th>จำนวน (ก้อน)</th>
+                <th>น้ำหนัก (ตัน)</th>
+                <th>ปริมาตร (ลบ.ม.)</th>
+                <th>สินค้า</th>
+                <th>GPS</th>
+              </tr>
+            </thead>
+            <tbody id="upload_data_tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Analysis Results -->
+      <div id="upload_results_section" class="mt-6" style="display:none">
+        <div class="card">
+          <h3 class="text-lg font-bold mb-3 text-blue-700">🗺️ ผลการวิเคราะห์เส้นทาง</h3>
+          <div id="upload_plan_summary"></div>
+          <div id="upload_plan_highlights" class="mt-4"></div>
+        </div>
+
+        <div class="grid lg:grid-cols-2 gap-4 mt-4">
+          <div class="card">
+            <h4 class="text-sm font-bold mb-3">🚚 รายละเอียดเส้นทาง</h4>
+            <div id="upload_routes_container"></div>
+          </div>
+          <div class="card">
+            <h4 class="text-sm font-bold mb-3">📊 การวิเคราะห์เชิงลึก</h4>
+            <div id="upload_route_analysis"></div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <section id="tab-products" class="tab">
+      <div class="card">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-xl font-bold text-green-700">📦 จัดการสินค้า (Packaging List)</h2>
+          <div class="flex gap-2">
+            <button class="btn" onclick="seedDefaultProducts()">📦 เพิ่มสินค้าเริ่มต้น</button>
+          </div>
+        </div>
+        <div class="mb-4">
+          <h3 class="text-sm font-semibold mb-3 text-gray-700">เพิ่มสินค้าใหม่</h3>
+          <div class="grid grid-cols-2 md:grid-cols-3 gap-3 mb-3">
+            <input id="product_code" class="input text-xs" placeholder="รหัสสินค้า *" />
+            <input id="product_name" class="input text-xs" placeholder="ชื่อสินค้า *" />
+            <select id="product_category" class="input text-xs">
+              <option value="">-- เลือกประเภท --</option>
+              <option value="ขวดเก่า">ขวดเก่า</option>
+              <option value="PAPER">PAPER</option>
+              <option value="PET">PET</option>
+              <option value="UBC">UBC</option>
+              <option value="HDPE">HDPE</option>
+            </select>
+            <select id="product_unit" class="input text-xs">
+              <option value="ก้อน">ก้อน</option>
+              <option value="กล่อง">กล่อง</option>
+            </select>
+            <input id="product_width_cm" class="input text-xs" type="number" step="0.1" placeholder="กว้าง (cm) *" />
+            <input id="product_length_cm" class="input text-xs" type="number" step="0.1" placeholder="ยาว (cm) *" />
+            <input id="product_height_cm" class="input text-xs" type="number" step="0.1" placeholder="สูง (cm) *" />
+            <input id="product_weight_kg" class="input text-xs" type="number" step="0.1" placeholder="น้ำหนัก (kg) *" />
+            <input id="product_pieces_per_box" class="input text-xs" type="number"
+              placeholder="จำนวนต่อกล่อง (ถ้ามี)" />
+            <div class="flex items-center gap-2">
+              <input id="product_stackable" type="checkbox" checked class="w-4 h-4" />
+              <label for="product_stackable" class="text-xs text-gray-700">สามารถซ้อนได้</label>
+            </div>
+            <input id="product_max_stack" class="input text-xs" type="number" placeholder="ซ้อนได้สูงสุด (ถ้ามี)" />
+            <input id="product_note" class="input text-xs col-span-2" placeholder="หมายเหตุ" />
+          </div>
+          <div class="flex gap-2">
+            <button class="btn primary text-xs" onclick="addProduct()">➕ เพิ่มสินค้า</button>
+          </div>
+        </div>
+        <div class="border-t pt-4 mt-4">
+          <h3 class="text-sm font-semibold mb-3 text-gray-700">รายการสินค้าทั้งหมด</h3>
+          <div class="table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>รหัส</th>
+                  <th>ชื่อ</th>
+                  <th>ประเภท</th>
+                  <th>ขนาด (cm)</th>
+                  <th>น้ำหนัก (kg)</th>
+                  <th>หน่วย</th>
+                  <th>ซ้อนได้</th>
+                  <th>หมายเหตุ</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="products_table"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-plan" class="tab">
+      <div class="card">
+        <h2 class="text-xl font-bold mb-4 text-green-700">🚚 สร้างแผนการขนส่งใหม่ (ออนไลน์)</h2>
+        <div class="mb-3 p-2 bg-yellow-50 rounded text-xs text-yellow-700">
+          💡 <strong>หมายเหตุ:</strong> หน้านี้ใช้สำหรับสร้างแผนออนไลน์เท่านั้น ไม่ได้ลิงค์กับหน้านำเข้าแผน
+        </div>
+        <div class="grid md:grid-cols-4 gap-4 mb-4">
+          <input id="plan_name" class="input md:col-span-2" placeholder="ชื่อแผน (เช่น: แผนส่งของเก่า วันที่ 15)" />
+          <input id="plan_date" type="date" class="input" />
+          <select id="plan_type" class="input">
+            <option value="daily">รายวัน</option>
+            <option value="weekly">รายสัปดาห์</option>
+            <option value="monthly">รายเดือน</option>
+            <option value="yearly">รายปี</option>
+          </select>
+        </div>
+        <div class="mb-4">
+          <select id="plan_origin_yard" class="input" onchange="selectYardOrigin()">
+            <option value="">-- เลือกลาน (TBR Master) --</option>
+          </select>
+        </div>
+        <div class="mb-4 p-3 bg-green-50 rounded-lg border border-green-200">
+          <div class="text-sm font-semibold text-green-800 mb-2">📍 จุดเริ่มต้น (Origin)</div>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="plan_origin_lat" class="input" placeholder="ละติจูด (Lat)" type="number" step="0.0001" />
+            <input id="plan_origin_lng" class="input" placeholder="ลองจิจูด (Lng)" type="number" step="0.0001" />
+          </div>
+          <div class="text-xs text-green-700 mt-2">เลือกจากลาน TBR Master ด้านบน หรือกรอกพิกัดเอง</div>
+        </div>
+        <div class="mt-4">
+          <div class="mb-4 p-3 bg-green-50 rounded-lg border border-green-200">
+            <div class="text-sm font-semibold text-green-800 mb-2">⚙️ ตั้งค่าการวางแผน</div>
+            <div class="mb-3">
+              <label class="text-xs text-gray-700 mb-1 block">จำนวนรถที่ต้องการใช้ (0 = ใช้ระบบคำนวณอัตโนมัติ)</label>
+              <input type="number" id="max_vehicles" min="0" value="0" class="input" placeholder="0 = อัตโนมัติ" />
+              <div id="vehicle_suggestion" class="text-xs text-blue-600 mt-1 hidden"></div>
+            </div>
+            <div class="grid grid-cols-2 md:grid-cols-3 gap-3">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="consider_traffic" checked class="w-4 h-4 text-green-600" />
+                <span class="text-xs">🚦 พิจารณาจราจร</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="consider_highway" checked class="w-4 h-4 text-green-600" />
+                <span class="text-xs">🛣️ พิจารณาทางด่วน</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="consider_flood" checked class="w-4 h-4 text-green-600" />
+                <span class="text-xs">🌊 พิจารณาน้ำท่วม</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="consider_breakdown" checked class="w-4 h-4 text-green-600" />
+                <span class="text-xs">🔧 พิจารณารถเสีย</span>
+              </label>
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="consider_hills" checked class="w-4 h-4 text-green-600" />
+                <span class="text-xs">⛰️ พิจารณาเนินเขา</span>
+              </label>
+            </div>
+            <div class="mt-3 p-2 bg-purple-50 rounded-lg border border-purple-200">
+              <label class="flex items-center gap-2 cursor-pointer">
+                <input type="checkbox" id="use_tsp" checked class="w-4 h-4 text-purple-600" />
+                <span class="text-xs font-semibold text-purple-800">🎯 ใช้ TSP (Travelling Salesman Problem)
+                  เพื่อจัดลำดับอัตโนมัติ</span>
+              </label>
+              <div class="text-xs text-purple-700 mt-1 ml-6">จัดลำดับการส่งของให้เหมาะสมที่สุดตามระยะทางและเวลา</div>
+            </div>
+            <div class="mt-3 p-2 bg-orange-50 rounded-lg border border-orange-200">
+              <div class="flex items-center gap-2">
+                <span class="text-xs font-semibold text-orange-800">🚚 ระบบใช้ RouteServiceTruck API</span>
+              </div>
+              <div class="text-xs text-orange-700 mt-1 ml-6">
+                เส้นทางที่คำนวณเหมาะสมสำหรับรถบรรทุก: หลีกเลี่ยงถนนแคบ, สะพานต่ำ, ทางลาดชัน, และพิจารณาจราจร
+              </div>
+            </div>
+          </div>
+          <div class="mb-4 p-3 bg-blue-50 rounded-lg border border-blue-200">
+            <div class="text-sm font-semibold text-blue-800 mb-2">📦 Packaging List (ข้อมูลสินค้า)</div>
+            <div class="text-xs text-blue-700 mb-2">ระบุข้อมูลสินค้าเพื่อคำนวณ Layout และน้ำหนักที่ถูกต้อง</div>
+            <div class="flex gap-2 mb-2">
+              <button class="btn text-xs" onclick="openTab('products')">📦 ไปหน้าจัดการสินค้า</button>
+            </div>
+            <div id="products_list" class="text-xs text-gray-600"></div>
+          </div>
+          <div class="flex items-center justify-between">
+            <div>
+              <div class="font-semibold">เลือกลูกค้าและปริมาณ (สินค้าส่งออก)</div>
+              <div class="mt-1 flex flex-wrap gap-2 text-xs text-gray-600">
+                <label>ปี: <select id="csv_year" class="input input-xs w-24"></select></label>
+                <label>เดือน: <select id="csv_month" class="input input-xs w-24"></select></label>
+                <label>Plant/ลาน: <select id="csv_plant" class="input input-xs w-40"></select></label>
+                <label>โหมดวิเคราะห์:
+                  <select id="analysis_mode" class="input input-xs w-36">
+                    <option value="auto">Auto (แนะนำ)</option>
+                    <option value="greedy">Greedy (เร็ว)</option>
+                    <option value="heuristic">VRPTW-Heuristic</option>
+                    <option value="ortools">OR-Tools</option>
+                  </select>
+                </label>
+              </div>
+            </div>
+            <div class="flex gap-2 mt-2 md:mt-0">
+              <button class="btn" onclick="addPlanRow()">เพิ่มแถว</button>
+              <button class="btn" onclick="loadTestData()">📥 โหลดข้อมูลตัวอย่าง (สุ่ม)</button>
+              <button class="btn" onclick="loadCsvPlanFromServer()">📄 โหลดจาก CSV ภายใน</button>
+              <button class="btn primary" onclick="analyzePlan()">วิเคราะห์และสร้างเส้นทาง</button>
+            </div>
+          </div>
+          <div class="mt-2 table-wrap">
+            <table class="table">
+              <thead>
+                <tr>
+                  <th>ลูกค้า</th>
+                  <th>สินค้า</th>
+                  <th>จำนวน</th>
+                  <th>ตัน</th>
+                  <th>ลบ.ม.</th>
+                  <th>ประเภท</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody id="plan_lines"></tbody>
+            </table>
+          </div>
+          <div class="mt-4 p-3 bg-orange-50 rounded-lg border border-orange-200">
+            <div class="text-sm font-semibold text-orange-800 mb-2">🔄 Double Handling (สินค้าที่ขนกลับมาลาน)</div>
+            <div class="text-xs text-orange-700 mb-2">กรณีที่ต้องขนสินค้าจากจุดอื่นๆ กลับมาลาน</div>
+            <div class="flex gap-2 mb-2">
+              <button class="btn text-xs" onclick="addReturnRow()">+ เพิ่มสินค้ากลับ</button>
+            </div>
+            <div class="mt-2 table-wrap">
+              <table class="table">
+                <thead>
+                  <tr>
+                    <th>จากลูกค้า</th>
+                    <th>สินค้า</th>
+                    <th>จำนวน</th>
+                    <th>ตัน</th>
+                    <th>ลบ.ม.</th>
+                    <th>ประเภท</th>
+                    <th></th>
+                  </tr>
+                </thead>
+                <tbody id="return_lines"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-result" class="tab">
+      <!-- ย้าย plan_summary ไปด้านบนในแนวนอน -->
+      <div class="card mb-4">
+        <div class="flex items-center justify-between mb-4">
+          <h2 class="text-base font-bold">ผลลัพธ์แผน</h2>
+          <div class="flex gap-2">
+            <button class="btn text-xs" onclick="compareModes()">เปรียบเทียบโหมด (TSP/VRP/VRPTW)</button>
+            <button class="btn text-xs" onclick="exportPlanExcel()">Export Excel</button>
+            <button class="btn primary text-xs" onclick="window.print()">พิมพ์ / PDF</button>
+          </div>
+        </div>
+        <div id="plan_summary"></div>
+        <div id="plan_highlights" class="mt-4"></div>
+        <div id="plan_mode_comparison" class="mt-4"></div>
+      </div>
+      <div class="grid lg:grid-cols-5 gap-4">
+        <div class="lg:col-span-3 space-y-4">
+          <div class="card">
+            <div class="flex items-center justify-between mb-3">
+              <h3 class="font-semibold text-sm">เส้นทางทั้งหมด</h3>
+              <div id="double_handling_alert" class="hidden"></div>
+            </div>
+            <div id="routes_container" class="space-y-4"></div>
+          </div>
+          <div class="card">
+            <h3 class="font-semibold mb-3 text-sm">📊 การวิเคราะห์เส้นทาง</h3>
+            <div id="route_analysis" class="space-y-4"></div>
+          </div>
+        </div>
+        <div class="lg:col-span-2 space-y-4">
+          <div class="card">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="font-semibold text-sm">🗺️ แผนที่เส้นทาง</h3>
+              <div class="flex gap-1.5 flex-wrap">
+                <button class="btn-small text-xs" onclick="switchMapLayer('osm')">แผนที่</button>
+                <button class="btn-small text-xs" onclick="switchMapLayer('satellite')">ดาวเทียม</button>
+                <button class="btn-small text-xs" onclick="switchMapLayer('longdo')">Longdo</button>
+              </div>
+            </div>
+            <div id="map" class="h-[600px] w-full rounded-lg border border-gray-300 shadow-sm"></div>
+            <div class="mt-2 flex gap-1.5 flex-wrap">
+              <button class="btn-small text-xs" onclick="longdoZoomIn()" title="Zoom In">🔍+</button>
+              <button class="btn-small text-xs" onclick="longdoZoomOut()" title="Zoom Out">🔍-</button>
+              <button class="btn-small text-xs" onclick="longdoGetCurrentLocation()" title="ตำแหน่งปัจจุบัน">📍
+                ตำแหน่ง</button>
+              <button class="btn-small text-xs" onclick="longdoShowBounds()" title="แสดงขอบเขต">📐 ขอบเขต</button>
+            </div>
+            <div id="route_result"
+              class="mt-3 p-4 bg-gray-50 rounded-lg border border-gray-200 text-xs min-h-[150px] max-h-[300px] overflow-y-auto"
+              style="position: relative; z-index: 10;"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-route-detail" class="tab">
+      <div class="space-y-4">
+        <div class="card">
+          <div class="flex items-center justify-between mb-4">
+            <h2 class="text-base font-bold">🛣️ วิเคราะห์เส้นทางแบบละเอียด</h2>
+            <div class="flex gap-2">
+              <select id="route_selector" class="input text-xs" onchange="selectRouteForDetail()">
+                <option value="">-- เลือกเส้นทาง --</option>
+              </select>
+              <button class="btn text-xs" onclick="addWaypointToRoute()">+ เพิ่มจุด</button>
+              <button class="btn primary text-xs" onclick="recalculateRoute()">🔄 คำนวณเส้นทางใหม่</button>
+            </div>
+          </div>
+          <div id="route_detail_info" class="mb-4 p-4 bg-gray-50 rounded-lg border border-gray-200">
+            <div class="text-sm text-gray-600">กรุณาเลือกเส้นทางเพื่อวิเคราะห์</div>
+          </div>
+        </div>
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="lg:col-span-2">
+            <div class="card">
+              <div class="flex items-center justify-between mb-2">
+                <h3 class="font-semibold text-sm">🗺️ แผนที่เส้นทาง</h3>
+                <div class="flex gap-1.5 flex-wrap">
+                  <button class="btn-small text-xs" onclick="switchRouteMapLayer('osm')">แผนที่</button>
+                  <button class="btn-small text-xs" onclick="switchRouteMapLayer('satellite')">ดาวเทียม</button>
+                  <button class="btn-small text-xs" onclick="switchRouteMapLayer('longdo')">Longdo</button>
+                </div>
+              </div>
+              <div id="route_detail_map" class="h-[600px] w-full rounded-lg border border-gray-300 shadow-sm"></div>
+              <div class="mt-2 flex gap-1.5 flex-wrap">
+                <button class="btn-small text-xs" onclick="routeZoomIn()" title="Zoom In">🔍+</button>
+                <button class="btn-small text-xs" onclick="routeZoomOut()" title="Zoom Out">🔍-</button>
+                <button class="btn-small text-xs" onclick="routeGetCurrentLocation()" title="ตำแหน่งปัจจุบัน">📍
+                  ตำแหน่ง</button>
+                <button class="btn-small text-xs" onclick="routeShowBounds()" title="แสดงขอบเขต">📐 ขอบเขต</button>
+              </div>
+            </div>
+          </div>
+          <div class="lg:col-span-1">
+            <div class="card">
+              <h3 class="font-semibold text-sm mb-3">📋 รายละเอียดเส้นทาง</h3>
+              <div id="route_detail_result" class="space-y-3 text-xs max-h-[600px] overflow-y-auto"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-report" class="tab">
+      <div class="space-y-4">
+        <div class="card">
+          <div class="flex items-center justify-between mb-3">
+            <h2 class="text-sm font-semibold">📊 รายงานการวิเคราะห์แผนการขนส่ง</h2>
+            <div class="flex gap-1.5">
+              <button class="btn text-xs" onclick="generateDetailedReport()">สร้างรายงานละเอียด</button>
+              <button class="btn primary text-xs" onclick="exportReportExcel()">Export Excel</button>
+              <button class="btn primary text-xs" onclick="window.print()">พิมพ์รายงาน</button>
+            </div>
+          </div>
+          <div id="detailed_report" class="space-y-4"></div>
+        </div>
+        <div class="card">
+          <h3 class="text-sm font-semibold mb-3">เครื่องมือส่งออกข้อมูล</h3>
+          <div class="flex gap-2 flex-wrap">
+            <button class="btn text-xs" onclick="exportRaw('customers')">Export ลูกค้า (CSV)</button>
+            <button class="btn text-xs" onclick="exportRaw('vehicles')">Export รถ (CSV)</button>
+            <button class="btn text-xs" onclick="exportPlanExcel()">Export แผน (Excel)</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="max-w-7xl mx-auto px-4 py-8 text-xs text-gray-500">© 2025 TBR Logistics</footer>
+
+  <script>
+    window.API_BASE = "http://localhost:8000";
+  </script>
+
+  <!-- TBR Masters Data -->
+  <script>
+    window.TBR_MASTERS = {
+      YARDS_MASTER: [
+        { region: "ภาคเบียร์", name: "โรงงานเศษแก้วบางบาล", address: "พระนครศรีอยุธยา", lat: 14.33616, lng: 100.47968 },
+        { region: "ภาคเบียร์", name: "จุดรับซื้อเมืองนครสวรรค์ 2", address: "นครสวรรค์", lat: 15.63689, lng: 100.12873 },
+        { region: "ภาคเบียร์", name: "ลานกำแพงเพชร", address: "กำแพงเพชร", lat: 16.17864, lng: 99.73326 },
+        { region: "ภาคเบียร์", name: "ลานบางบาล", address: "อยุธยา", lat: 14.32986, lng: 100.47799 },
+        { region: "ภาคเบียร์", name: "ลานวังน้อย", address: "อยุธยา", lat: 14.18774, lng: 100.6339 },
+        { region: "ภาคเบียร์", name: "ลานสีมาธุรกิจ", address: "นครสวรรค์", lat: 15.93761, lng: 99.94671 },
+        { region: "ภาคเหนือ", name: "จุดรับซื้อเมืองลำพูน", address: "ลำพูน", lat: 18.64271, lng: 99.05027 },
+        { region: "ภาคเหนือ", name: "ลานธนภักดี", address: "เชียงใหม่", lat: 19.04388, lng: 98.96674 },
+        { region: "ภาคเหนือ", name: "ลานมงคลสมัย", address: "อุตรดิตถ์", lat: 17.64006, lng: 100.2385 },
+        { region: "ภาคใต้", name: "จุดรับซื้อเมืองภูเก็ต", address: "ภูเก็ต", lat: 7.99312, lng: 98.36943 },
+        { region: "ภาคใต้", name: "ลานนทีชัย", address: "สุราษฎร์ธานี", lat: 9.08716, lng: 99.17357 },
+        { region: "ภาคตะวันตก", name: "โกดังวังขนาย", address: "กาญจนบุรี", lat: 13.95321, lng: 99.65422 },
+        { region: "ภาคตะวันตก", name: "จุดรับซื้อเมืองนครปฐม", address: "นครปฐม", lat: 13.8122, lng: 100.07596 },
+        { region: "ภาคตะวันตก", name: "ลานแสงโสม", address: "นครปฐม", lat: 13.80447, lng: 100.2476 },
+        { region: "ภาคตะวันตก", name: "ลานกาญจนสิงขร", address: "กาญจนบุรี", lat: 14.08503, lng: 99.49957 },
+        { region: "ภาคตะวันตก", name: "ลานยูไนเต็ดฯ", address: "นครปฐม", lat: 13.79662, lng: 100.18958 },
+        { region: "ภาคตะวันตก", name: "ลานสุรากระทิงแดง", address: "สมุทรสาคร", lat: 13.65303, lng: 100.28847 },
+        { region: "ภาคตะวันตก", name: "ลานหลักชัยค้าสุรา", address: "ราชบุรี", lat: 13.59308, lng: 99.80441 },
+        { region: "ภาคตะวันออก", name: "จุดรับซื้อบางพลี", address: "สมุทรปราการ", lat: 13.59385, lng: 100.80435 },
+        { region: "ภาคตะวันออก", name: "ลานบางยี่ขัน", address: "ปทุมธานี", lat: 13.95288, lng: 100.49976 },
+        { region: "ภาคตะวันออก", name: "จุดรับซื้อบ้านบึง", address: "ชลบุรี", lat: 13.60917, lng: 100.79854 },
+        { region: "ภาคตะวันออก", name: "จุดรับซื้อกรุงเทพ", address: "กรุงเทพฯ", lat: 13.69784, lng: 100.48059 },
+        { region: "ภาคตะวันออก", name: "ลานเฟื่องฟูอนันต์", address: "ปราจีนบุรี", lat: 13.96075, lng: 101.56947 },
+        { region: "ภาคอีสานบน", name: "จุดรับซื้อขอนแก่น", address: "ขอนแก่น", lat: 16.34200, lng: 102.83575 },
+        { region: "ภาคอีสานบน", name: "ลานเทพอรุโณทัย", address: "หนองคาย", lat: 17.92127, lng: 102.80889 },
+        { region: "ภาคอีสานบน", name: "ลานแก่นขวัญ", address: "ขอนแก่น", lat: 16.73728, lng: 102.8184 },
+        { region: "ภาคอีสานล่าง", name: "โรงงานเศษแก้วโคราช", address: "นครราชสีมา", lat: 15.08781, lng: 102.20054 },
+        { region: "ภาคอีสานล่าง", name: "จุดรับซื้อโคราช", address: "นครราชสีมา", lat: 15.08781, lng: 102.20054 },
+        { region: "ภาคอีสานล่าง", name: "จุดรับซื้อวารินฯ", address: "อุบลราชธานี", lat: 15.19291, lng: 104.82494 },
+        { region: "ภาคอีสานล่าง", name: "ลานเอส.เอส. การสุรา", address: "อุบลราชธานี", lat: 15.23868, lng: 105.15134 },
+        { region: "ภาคอีสานล่าง", name: "ลานอธิมาตร", address: "บุรีรัมย์", lat: 15.30207, lng: 103.24892 }
+      ]
+    };
+  </script>
+
+  <!-- แอปหลัก -->
+  <script src="assets/app.js?v=20250121"></script>
+</body>
+
+</html>
